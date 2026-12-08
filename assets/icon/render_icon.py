@@ -25,18 +25,22 @@ SIZES = (16, 20, 24, 32, 40, 48, 64, 256)
 # load spike, not a copied electrocardiogram trace.
 TILE = (128.0, 128.0, 116.0, 116.0, 54.0)  # cx, cy, half-w, half-h, radius
 RING = 16.0
-# One rise and one fall, far enough apart that 16px does not collapse them
-# into a plus. The flat ends keep it a trace rather than a check mark.
+# One rise and one fall. The round caps stay inside the inner edge of the
+# frame, with a gap, so the line does not sit on the border. Peak and trough
+# stay far enough apart that 16px does not collapse them into a plus.
 WAVE = (
-    (28.0, 150.0),
-    (72.0, 150.0),
-    (96.0, 150.0),
-    (116.0, 62.0),
-    (196.0, 210.0),
-    (220.0, 150.0),
-    (232.0, 150.0),
+    (64.0, 150.0),
+    (88.0, 150.0),
+    (102.0, 150.0),
+    (116.0, 74.0),
+    (162.0, 192.0),
+    (184.0, 150.0),
+    (192.0, 150.0),
 )
 STROKE = 28.0
+# Clear panel between the ink and the inner edge of the frame, in 256-space.
+# Checked against the thicker 16px stroke, not only the 256 master.
+FRAME_GAP = 16.0
 
 FILL = (0x1C, 0x26, 0x22, 255)
 RING_COLOR = (0x6E, 0x8B, 0x7E, 255)
@@ -79,7 +83,8 @@ def sample(x: float, y: float, stroke: float) -> tuple[int, int, int, int]:
     color = FILL
     if -RING < sdf <= 0.6:
         color = RING_COLOR
-    if wave_distance(x, y) <= stroke * 0.5 and sdf < -4.0:
+    # Only the inner panel. A cap that reached the ring would look cut off.
+    if wave_distance(x, y) <= stroke * 0.5 and sdf < -(RING + 0.5):
         color = PULSE
     return color
 
@@ -294,7 +299,27 @@ def png_bytes_rect(width: int, height: int, rgba: bytes) -> bytes:
     )
 
 
+def assert_stroke_clears_the_frame() -> None:
+    """The disk of the stroke around the centerline must clear the ring."""
+    # 16px uses a 2px stroke, which is wider in design space than STROKE.
+    small = max(STROKE, 2.0 * (256.0 / 16.0))
+    limit = -(RING + small / 2.0 + FRAME_GAP)
+    samples = 48
+    for (ax, ay), (bx, by) in zip(WAVE, WAVE[1:]):
+        for step in range(samples + 1):
+            t = step / samples
+            x = ax + (bx - ax) * t
+            y = ay + (by - ay) * t
+            sdf = rounded_box_sdf(x, y)
+            if sdf > limit:
+                raise SystemExit(
+                    f"waveform meets the frame at ({x:.1f}, {y:.1f}); "
+                    f"sdf {sdf:.1f} is outside {limit:.1f}"
+                )
+
+
 def main() -> None:
+    assert_stroke_clears_the_frame()
     ROOT.mkdir(parents=True, exist_ok=True)
     write_svg(ROOT / "pulse.svg")
     rendered: dict[int, bytes] = {}
