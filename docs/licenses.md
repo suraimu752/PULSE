@@ -47,7 +47,7 @@ anything-frontend-art-direction は MIT で、PULSE の GPL-3.0-only と両立�
 
 左ナビとハンバーガーの図形は、画像ファイルやアイコンフォントを使わず、`ui/app.slint` の `SideGlyph` に矩形で描いている。このリポジトリのソースの一部なので、ライセンスは GPL-3.0-only です。
 
-アプリのアイコンは `assets/icon/pulse.svg` です。PULSE contributors の原図で、同じ GPL-3.0-only です。`assets/icon/render_icon.py` が Python の標準ライブラリだけで PNG と `pulse.ico` を作ります。サードパーティのアイコン、フォント、ラスタライザは使っていません。
+アプリのアイコンは `assets/icon/pulse.svg` です。オーナーの依頼で画像生成ツールが作った図を、オーナーが選び、PULSE contributors が手でベクターに起こした。PULSE 自身の資産で、ライセンスは同じ GPL-3.0-only です。第三者の標章ではない。生成に使った JPEG はリポジトリに入れていません。`assets/icon/render_icon.py` が Python の標準ライブラリだけで PNG と `pulse.ico` を作ります。サードパーティのアイコン、フォント、ラスタライザは使っていません。
 
 Microsoft の Fluent System Icons、Segoe MDL2 Assets、Segoe Fluent Icons からのコピーやトレースは含みません。サードパーティのアイコンセットも依存に入れていません。
 

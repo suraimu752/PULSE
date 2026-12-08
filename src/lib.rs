@@ -128,7 +128,11 @@ mod windows_manifest {
             "the icon source must name the project license"
         );
         assert!(svg.contains("PULSE contributors"));
-        assert!(svg.contains("#8fd9c4") && svg.contains("#6e8b7e") && svg.contains("#1c2622"));
+        assert!(svg.contains("#8fd9c4") && svg.contains("#1c2622") && svg.contains("#4f7a6a"));
+        assert!(
+            svg.contains("hand-vectorised"),
+            "the icon records that the chosen design was redrawn as vectors"
+        );
         let sizes = ico_sizes(include_bytes!("../assets/icon/pulse.ico"));
         assert_eq!(sizes, vec![16, 20, 24, 32, 40, 48, 64, 256]);
         let window_icon = include_bytes!("../assets/icon/pulse-256.png");

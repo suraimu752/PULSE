@@ -7,8 +7,11 @@ standard library. No third-party icon, font, or rasterizer is used.
 
     python3 assets/icon/render_icon.py
 
-Sizes: 16, 20, 24, 32, 40, 48, 64, 256. The stroke stays at least two
-device pixels so the waveform does not vanish at 16x16.
+The mark follows a design the owner chose. That design was produced by
+an image generator at the owner's request, then redrawn here as vectors.
+Sizes: 16, 20, 24, 32, 40, 48, 64, 256. At 32px and below the dot grid
+is reduced and the line keeps a bump, a peak, and a dip. The stroke
+stays at least two device pixels.
 """
 
 from __future__ import annotations
@@ -21,30 +24,53 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SIZES = (16, 20, 24, 32, 40, 48, 64, 256)
 
-# 256-space design. The tile is a dark instrument face. The line is one
-# load spike, not a copied electrocardiogram trace.
-TILE = (128.0, 128.0, 116.0, 116.0, 54.0)  # cx, cy, half-w, half-h, radius
-RING = 16.0
-# One rise and one fall. The round caps stay inside the inner edge of the
-# frame, with a gap, so the line does not sit on the border. Peak and trough
-# stay far enough apart that 16px does not collapse them into a plus.
+# Rounded tile. The outside of this shape stays transparent. There is no
+# cast shadow outside the tile, so a light taskbar does not pick up a halo.
+TILE = (128.0, 128.0, 120.0, 120.0, 58.0)  # cx, cy, half, half, radius
+# Full heartbeat: flat, small bump, tall peak, deep dip, small bump, flat.
 WAVE = (
-    (64.0, 150.0),
-    (88.0, 150.0),
-    (102.0, 150.0),
-    (116.0, 74.0),
-    (162.0, 192.0),
-    (184.0, 150.0),
-    (192.0, 150.0),
+    (46.0, 118.0),
+    (68.0, 118.0),
+    (78.0, 108.0),
+    (86.0, 104.0),
+    (94.0, 112.0),
+    (106.0, 118.0),
+    (118.0, 118.0),
+    (128.0, 64.0),
+    (136.0, 34.0),
+    (144.0, 68.0),
+    (156.0, 132.0),
+    (166.0, 170.0),
+    (178.0, 128.0),
+    (190.0, 118.0),
+    (200.0, 108.0),
+    (208.0, 104.0),
+    (218.0, 114.0),
+    (230.0, 118.0),
 )
-STROKE = 28.0
-# Clear panel between the ink and the inner edge of the frame, in 256-space.
-# Checked against the thicker 16px stroke, not only the 256 master.
-FRAME_GAP = 16.0
+# 32px and below. One bump, then the peak, then the dip. The bump is tall
+# enough that a 2px stroke does not swallow it.
+WAVE_SMALL = (
+    (44.0, 126.0),
+    (62.0, 126.0),
+    (78.0, 78.0),
+    (96.0, 126.0),
+    (114.0, 126.0),
+    (132.0, 44.0),
+    (170.0, 184.0),
+    (204.0, 126.0),
+)
+STROKE = 14.0
 
-FILL = (0x1C, 0x26, 0x22, 255)
-RING_COLOR = (0x6E, 0x8B, 0x7E, 255)
-PULSE = (0x8F, 0xD9, 0xC4, 255)
+TILE_LIGHT = (0x3A, 0x48, 0x42)
+TILE_DARK = (0x1C, 0x26, 0x22)
+TILE_GLOSS = (0xC5, 0xD2, 0xCC)
+LINE = (0x8F, 0xD9, 0xC4)
+LINE_LIT = (0xE7, 0xFB, 0xF4)
+LINE_SHADE = (0x5A, 0xA8, 0x92)
+DOT = (0x4F, 0x7A, 0x6A)
+DOT_LIT = (0x6C, 0x98, 0x86)
+DOT_SHADE = (0x3A, 0x5C, 0x50)
 DARK_BG = (0x14, 0x1A, 0x17, 255)
 LIGHT_BG = (0xF6, 0xF4, 0xEF, 255)
 
@@ -58,44 +84,127 @@ def rounded_box_sdf(x: float, y: float) -> float:
     return outside + inside - radius
 
 
-def dist_to_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
-    dx = bx - ax
-    dy = by - ay
-    length_sq = dx * dx + dy * dy
-    if length_sq <= 1e-6:
-        return math.hypot(px - ax, py - ay)
-    t = ((px - ax) * dx + (py - ay) * dy) / length_sq
-    t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
-    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+def mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    if t < 0.0:
+        t = 0.0
+    elif t > 1.0:
+        t = 1.0
+    return (
+        int(a[0] + (b[0] - a[0]) * t),
+        int(a[1] + (b[1] - a[1]) * t),
+        int(a[2] + (b[2] - a[2]) * t),
+    )
 
 
-def wave_distance(x: float, y: float) -> float:
+def closest_point(x: float, y: float, wave: tuple[tuple[float, float], ...]) -> tuple[float, float, float]:
     best = 1e9
-    for (ax, ay), (bx, by) in zip(WAVE, WAVE[1:]):
-        best = min(best, dist_to_segment(x, y, ax, ay, bx, by))
-    return best
+    bx = x
+    by = y
+    for (ax, ay), (cx, cy) in zip(wave, wave[1:]):
+        dx = cx - ax
+        dy = cy - ay
+        length_sq = dx * dx + dy * dy
+        if length_sq <= 1e-6:
+            t = 0.0
+        else:
+            t = ((x - ax) * dx + (y - ay) * dy) / length_sq
+            if t < 0.0:
+                t = 0.0
+            elif t > 1.0:
+                t = 1.0
+        px = ax + t * dx
+        py = ay + t * dy
+        dist = math.hypot(x - px, y - py)
+        if dist < best:
+            best = dist
+            bx = px
+            by = py
+    return best, bx, by
 
 
-def sample(x: float, y: float, stroke: float) -> tuple[int, int, int, int]:
+def wave_for(size: int) -> tuple[tuple[float, float], ...]:
+    if size <= 32:
+        return WAVE_SMALL
+    return WAVE
+
+
+def stroke_for(size: int) -> float:
+    # 32px and below keep a 2px stroke. The 256 master uses the design width.
+    if size <= 32:
+        return max(STROKE, 2.0 * (256.0 / size))
+    return STROKE
+
+
+def dots_for(size: int) -> list[tuple[float, float, float]]:
+    """Return (x, y, radius) in 256-space. Small sizes drop most of the grid."""
+    if size <= 20:
+        return []
+    if size <= 32:
+        cols, rows, radius = 3, 2, 1.5 * (256.0 / size)
+        x0, x1, y0, y1 = 78.0, 178.0, 158.0, 196.0
+    elif size < 48:
+        cols, rows, radius = 5, 3, 1.4 * (256.0 / size)
+        x0, x1, y0, y1 = 58.0, 198.0, 150.0, 206.0
+    else:
+        cols, rows, radius = 9, 4, 4.6
+        x0, x1, y0, y1 = 50.0, 206.0, 148.0, 214.0
+    dots: list[tuple[float, float, float]] = []
+    for row in range(rows):
+        y = y0 if rows == 1 else y0 + (y1 - y0) * row / (rows - 1)
+        for col in range(cols):
+            x = x0 if cols == 1 else x0 + (x1 - x0) * col / (cols - 1)
+            dots.append((x, y, radius))
+    return dots
+
+
+def tile_color(x: float, y: float) -> tuple[int, int, int]:
+    nx = (x - (TILE[0] - TILE[2])) / (TILE[2] * 2)
+    ny = (y - (TILE[1] - TILE[3])) / (TILE[3] * 2)
+    base = mix(TILE_LIGHT, TILE_DARK, nx * 0.32 + ny * 0.78)
+    gloss = math.hypot(nx - 0.22, ny - 0.14) / 0.46
+    if gloss < 1.0:
+        base = mix(base, TILE_GLOSS, (1.0 - gloss) ** 2 * 0.28)
+    # A thin lighter rim along the top, the same idea as the reference highlight.
+    return base
+
+
+def sample(x: float, y: float, wave: tuple[tuple[float, float], ...], stroke: float, dots: list[tuple[float, float, float]]) -> tuple[int, int, int, int]:
     sdf = rounded_box_sdf(x, y)
-    if sdf > 0.6:
+    if sdf > 0.55:
         return (0, 0, 0, 0)
-    color = FILL
-    if -RING < sdf <= 0.6:
-        color = RING_COLOR
-    # Only the inner panel. A cap that reached the ring would look cut off.
-    if wave_distance(x, y) <= stroke * 0.5 and sdf < -(RING + 0.5):
-        color = PULSE
-    return color
+    color = tile_color(x, y)
+    if -2.2 < sdf <= 0.55 and y < 118.0:
+        color = mix(color, TILE_GLOSS, 0.22 * (1.0 - (sdf + 2.2) / 2.75))
+    for dx, dy, radius in dots:
+        dist = math.hypot(x - dx, y - dy)
+        if dist <= radius and sdf < -3.0:
+            t = 0.0 if radius < 0.1 else (y - dy) / radius
+            if t < 0.0:
+                color = mix(DOT, DOT_LIT, -t)
+            else:
+                color = mix(DOT, DOT_SHADE, t)
+            break
+    dist, _cx, cy = closest_point(x, y, wave)
+    half = stroke * 0.5
+    if dist < half and sdf < -2.0:
+        # Above the centerline catches the light. Below it is the shade.
+        lit = (cy - y) / half
+        if lit > 0.0:
+            rgb = mix(LINE, LINE_LIT, min(lit, 1.0) * 0.8)
+        else:
+            rgb = mix(LINE, LINE_SHADE, min(-lit, 1.0) * 0.75)
+        return (*rgb, 255)
+    if half <= dist < half + 3.2 and y > cy and sdf < -2.0:
+        strength = 1.0 - (dist - half) / 3.2
+        color = mix(color, (0x10, 0x16, 0x14), strength * 0.45)
+    return (*color, 255)
 
 
 def render(size: int) -> bytes:
-    # Small sizes keep a stroke of at least two pixels. The 256 master uses
-    # the design width; 16 uses a slightly thicker line so the spike survives.
-    stroke = STROKE
-    if size <= 24:
-        stroke = max(STROKE, 2.0 * (256.0 / size))
-    samples = 3 if size >= 64 else 4
+    wave = wave_for(size)
+    stroke = stroke_for(size)
+    dots = dots_for(size)
+    samples = 3 if size >= 48 else 4
     pixels = bytearray(size * size * 4)
     scale = 256.0 / size
     for py in range(size):
@@ -105,7 +214,7 @@ def render(size: int) -> bytes:
                 for sx in range(samples):
                     x = (px + (sx + 0.5) / samples) * scale
                     y = (py + (sy + 0.5) / samples) * scale
-                    r, g, b, a = sample(x, y, stroke)
+                    r, g, b, a = sample(x, y, wave, stroke, dots)
                     acc[0] += r
                     acc[1] += g
                     acc[2] += b
@@ -119,30 +228,25 @@ def render(size: int) -> bytes:
     return bytes(pixels)
 
 
-def png_bytes(size: int, rgba: bytes) -> bytes:
-    if len(rgba) != size * size * 4:
+def png_chunk(tag: bytes, data: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(data))
+        + tag
+        + data
+        + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    )
+
+
+def png_bytes(width: int, height: int, rgba: bytes) -> bytes:
+    if len(rgba) != width * height * 4:
         raise SystemExit("rgba size does not match")
     raw = bytearray()
-    stride = size * 4
-    for y in range(size):
+    stride = width * 4
+    for y in range(height):
         raw.append(0)
         raw.extend(rgba[y * stride : (y + 1) * stride])
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data))
-            + tag
-            + data
-            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-        )
-
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", ihdr)
-        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-        + chunk(b"IEND", b"")
-    )
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + png_chunk(b"IEND", b"")
 
 
 def write_ico(path: Path, images: list[tuple[int, bytes]]) -> None:
@@ -152,7 +256,6 @@ def write_ico(path: Path, images: list[tuple[int, bytes]]) -> None:
     entries = bytearray()
     blobs = bytearray()
     for size, png in images:
-        # A zero dimension byte means 256.
         dim = 0 if size >= 256 else size
         entries += struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(png), offset)
         offset += len(png)
@@ -164,22 +267,46 @@ def write_svg(path: Path) -> None:
     cx, cy, half_w, half_h, radius = TILE
     x = cx - half_w
     y = cy - half_h
-    points = " ".join(f"{px:.0f},{py:.0f}" for px, py in WAVE)
+    side = half_w * 2
+    points = " ".join(f"{px:.1f},{py:.1f}" for px, py in WAVE)
+    dots = "\n".join(
+        f'  <circle cx="{dx:.1f}" cy="{dy:.1f}" r="{radius:.1f}" fill="#4f7a6a"/>'
+        for dx, dy, radius in dots_for(256)
+    )
     path.write_text(
         "\n".join(
             [
                 '<?xml version="1.0" encoding="UTF-8"?>',
                 "<!--",
                 "  PULSE application icon.",
-                "  Original artwork by the PULSE contributors.",
+                "  The owner asked an image generator for a design and chose this one.",
+                "  PULSE contributors then hand-vectorised it. It is not a third-party mark.",
                 "  License: GPL-3.0-only, the same license as the rest of this repository.",
                 "  Not derived from Fluent, Segoe, or any other icon set. No font is embedded.",
                 "  Regenerated by assets/icon/render_icon.py from the same geometry.",
                 "-->",
                 '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="PULSE">',
-                f'  <rect x="{x:.0f}" y="{y:.0f}" width="{half_w * 2:.0f}" height="{half_h * 2:.0f}" rx="{radius:.0f}" fill="#1c2622"/>',
-                f'  <rect x="{x + RING / 2:.0f}" y="{y + RING / 2:.0f}" width="{half_w * 2 - RING:.0f}" height="{half_h * 2 - RING:.0f}" rx="{max(radius - RING / 2, 0):.0f}" fill="none" stroke="#6e8b7e" stroke-width="{RING:.0f}"/>',
-                f'  <polyline points="{points}" fill="none" stroke="#8fd9c4" stroke-width="{STROKE:.0f}" stroke-linecap="round" stroke-linejoin="round"/>',
+                "  <defs>",
+                '    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">',
+                '      <stop offset="0" stop-color="#3a4842"/>',
+                '      <stop offset="0.45" stop-color="#2a3330"/>',
+                '      <stop offset="1" stop-color="#1c2622"/>',
+                "    </linearGradient>",
+                '    <radialGradient id="gloss" cx="0.22" cy="0.14" r="0.48">',
+                '      <stop offset="0" stop-color="#c5d2cc" stop-opacity="0.34"/>',
+                '      <stop offset="1" stop-color="#c5d2cc" stop-opacity="0"/>',
+                "    </radialGradient>",
+                '    <linearGradient id="line" x1="0" y1="0" x2="0" y2="1">',
+                '      <stop offset="0" stop-color="#e7fbf4"/>',
+                '      <stop offset="0.42" stop-color="#8fd9c4"/>',
+                '      <stop offset="1" stop-color="#5aa892"/>',
+                "    </linearGradient>",
+                "  </defs>",
+                f'  <rect x="{x:.0f}" y="{y:.0f}" width="{side:.0f}" height="{side:.0f}" rx="{radius:.0f}" fill="url(#tile)"/>',
+                f'  <rect x="{x:.0f}" y="{y:.0f}" width="{side:.0f}" height="{side:.0f}" rx="{radius:.0f}" fill="url(#gloss)"/>',
+                dots,
+                f'  <polyline points="{points}" fill="none" stroke="#1a2420" stroke-opacity="0.28" stroke-width="{STROKE + 1:.0f}" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,1.6)"/>',
+                f'  <polyline points="{points}" fill="none" stroke="url(#line)" stroke-width="{STROKE:.0f}" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="2.4"/>',
                 "</svg>",
                 "",
             ]
@@ -188,8 +315,6 @@ def write_svg(path: Path) -> None:
     )
 
 
-# 3x5 digits, origin at the top-left of the glyph. Used only on the preview
-# sheet so the sizes can be read without embedding a font.
 DIGITS = {
     "0": ("111", "101", "101", "101", "111"),
     "1": ("010", "110", "010", "010", "111"),
@@ -251,16 +376,13 @@ def write_preview(path: Path, rendered: dict[int, bytes]) -> None:
     width = sum(cell_w) + gap * (len(shown) - 1) + pad * 2
     row_h = 256 + label_h + pad
     height = pad + row_h + gap + row_h + pad
-    canvas_w = width
-    rows = ((DARK_BG, (0xD7, 0xF3, 0xEA)), (LIGHT_BG, (0x0C, 0x6B, 0x52)))
-    canvas = bytearray(canvas_w * height * 4)
-    # Two full-width bands.
-    band_h = row_h + pad
+    canvas = bytearray(width * height * 4)
     for y in range(height):
         bg = DARK_BG if y < pad + row_h + gap // 2 else LIGHT_BG
-        for x in range(canvas_w):
-            i = (y * canvas_w + x) * 4
+        for x in range(width):
+            i = (y * width + x) * 4
             canvas[i : i + 4] = bytes(bg)
+    rows = ((DARK_BG, (0xD7, 0xF3, 0xEA)), (LIGHT_BG, (0x0C, 0x6B, 0x52)))
     for row, (bg, ink) in enumerate(rows):
         y0 = pad + row * (row_h + gap)
         x = pad
@@ -268,58 +390,30 @@ def write_preview(path: Path, rendered: dict[int, bytes]) -> None:
             icon = rendered[size]
             ox = x + (cell - size) // 2
             oy = y0 + (256 - size) // 2
-            blit(canvas, canvas_w, icon, size, size, ox, oy, bg)
-            label = str(size)
-            draw_label(canvas, canvas_w, label, ox, y0 + 256 + 6, ink)
+            blit(canvas, width, icon, size, size, ox, oy, bg)
+            draw_label(canvas, width, str(size), ox, y0 + 256 + 6, ink)
             x += cell + gap
-    path.write_bytes(png_bytes_rect(canvas_w, height, bytes(canvas)))
+    path.write_bytes(png_bytes(width, height, bytes(canvas)))
 
 
-def png_bytes_rect(width: int, height: int, rgba: bytes) -> bytes:
-    raw = bytearray()
-    stride = width * 4
-    for y in range(height):
-        raw.append(0)
-        raw.extend(rgba[y * stride : (y + 1) * stride])
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data))
-            + tag
-            + data
-            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-        )
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", ihdr)
-        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-        + chunk(b"IEND", b"")
-    )
-
-
-def assert_stroke_clears_the_frame() -> None:
-    """The disk of the stroke around the centerline must clear the ring."""
-    # 16px uses a 2px stroke, which is wider in design space than STROKE.
-    small = max(STROKE, 2.0 * (256.0 / 16.0))
-    limit = -(RING + small / 2.0 + FRAME_GAP)
-    samples = 48
-    for (ax, ay), (bx, by) in zip(WAVE, WAVE[1:]):
-        for step in range(samples + 1):
-            t = step / samples
-            x = ax + (bx - ax) * t
-            y = ay + (by - ay) * t
-            sdf = rounded_box_sdf(x, y)
-            if sdf > limit:
-                raise SystemExit(
-                    f"waveform meets the frame at ({x:.1f}, {y:.1f}); "
-                    f"sdf {sdf:.1f} is outside {limit:.1f}"
-                )
+def assert_wave_stays_inside() -> None:
+    for size, wave in ((256, WAVE), (16, WAVE_SMALL)):
+        stroke = stroke_for(size)
+        limit = -(stroke * 0.5 + 4.0)
+        for (ax, ay), (bx, by) in zip(wave, wave[1:]):
+            for step in range(32):
+                t = step / 31
+                x = ax + (bx - ax) * t
+                y = ay + (by - ay) * t
+                sdf = rounded_box_sdf(x, y)
+                if sdf > limit:
+                    raise SystemExit(
+                        f"{size}px waveform meets the tile edge at ({x:.1f}, {y:.1f}); sdf {sdf:.1f}"
+                    )
 
 
 def main() -> None:
-    assert_stroke_clears_the_frame()
+    assert_wave_stays_inside()
     ROOT.mkdir(parents=True, exist_ok=True)
     write_svg(ROOT / "pulse.svg")
     rendered: dict[int, bytes] = {}
@@ -327,7 +421,7 @@ def main() -> None:
     for size in SIZES:
         rgba = render(size)
         rendered[size] = rgba
-        blob = png_bytes(size, rgba)
+        blob = png_bytes(size, size, rgba)
         (ROOT / f"pulse-{size}.png").write_bytes(blob)
         packed.append((size, blob))
     write_ico(ROOT / "pulse.ico", packed)
