@@ -128,7 +128,12 @@ mod windows_manifest {
             "the icon source must name the project license"
         );
         assert!(svg.contains("PULSE contributors"));
-        assert!(svg.contains("#8fd9c4") && svg.contains("#1c2622") && svg.contains("#4f7a6a"));
+        assert!(
+            svg.contains("#8fd9c4")
+                && svg.contains("#23282a")
+                && svg.contains("#1b1f21")
+                && svg.contains("#4f7a6a")
+        );
         assert!(
             svg.contains("hand-vectorised"),
             "the icon records that the chosen design was redrawn as vectors"
