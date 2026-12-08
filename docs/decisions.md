@@ -11,7 +11,7 @@
 ## 2. UI ツールキットは Slint 1.19.0、描画は femtovg と software の両方
 
 - 採用: `backend-default`、`renderer-femtovg`、`renderer-software`、`accessibility`、`compat-1-18`
-- 理由: デスクトップの標準バックエンドを使い、OpenGL が使えない環境ではソフトウェア描画へ落ちられるようにする。スタイルは `fluent`（Windows に近いウィジェット。アイコン資産は同梱しない）
+- 理由: デスクトップの標準バックエンドを使い、OpenGL が使えない環境ではソフトウェア描画へ落ちられるようにする。スタイルは `fluent`（Windows に近いウィジェット）。ナビの図形は `SideGlyph` の矩形のまま。アプリのアイコンだけ第 26 節の自作資産を同梱する
 - 代替: software のみ（依存は減るが、アイドル時 CPU が増える可能性がある）。実測は Phase 5
 - `system-tray` は使わない。Phase 1 に常駐トレイはない
 
@@ -270,3 +270,12 @@
 - 採用: 昇格済みの `ERROR_ACCESS_DENIED` は保護されたプロセス。文言は「保護されていて読めません」で、琥珀の警告にはしない。未昇格のアクセス拒否だけ「権限不足」。それ以外のオープン失敗は「開けず」で、権限不足とは書かない
 - 代替: ダウンや速度 0 の仮想 NIC を「その他」に畳む。接続の有無が見えなくなるので、起動中は名前の表に残す
 - ビット: フラグは `netioapi.h` の順で、下位ビットから hardware、filter、connector、not authenticated、not media connected、paused、low power、endpoint。windows-rs 0.62 はこれを 1 バイトの `_bitfield` として出す
+
+## 26. アプリアイコンは自作の波形で、exe とウィンドウの両方に入れる
+
+- 採用: `assets/icon/pulse.svg` が正本。暗い角丸（`#1c2622`）に `#6e8b7e` の縁、`#8fd9c4` の一本の負荷波形。配色は第 23 節の計器の色で、新しい画面の方向は決めていない。Fluent、Segoe、他のアイコンセットからのコピーやトレースはしない。フォントは埋め込まない
+- 採用: `assets/icon/render_icon.py` が Python 標準ライブラリだけで SVG、PNG（16、20、24、32、40、48、64、256）、`pulse.ico` を書き出す。16 と 24 は線幅を少なくとも 2 デバイスピクセルにし、山と谷が十字に潰れない間隔にする。サードパーティのラスタライザは使わない
+- 採用: MSVC は第 22 節と同じ `pulse.rc` に `1 ICON "pulse.ico"` を足す。GNU は `link-wrap.sh` が、出力名がちょうど `PULSE.exe` のときだけ同じ行を足す。テストハーネスには付けない。Slint のウィンドウ `icon` は `pulse-256.png`。タイトルバーはこちら、エクスプローラと Alt+Tab はリソース側
+- 採用: zip は `PULSE.exe` を入れるだけにする。アイコンは RT_GROUP_ICON（タイプ 14）と RT_ICON（タイプ 3）として exe の中にある。CI とリリース候補の workflow は、マニフェストの文字列に加えて PE のリソースディレクトリを読み、タイプ 14 と 3 が空でなければ失敗する。VERSIONINFO の "ICON" という文字列だけでは通さない
+- ライセンス: アイコンは PULSE contributors の原図で、リポジトリと同じ GPL-3.0-only。`NOTICE` と `docs/licenses.md` に書いた
+- 未確認: この環境は Linux なので、タスクバーと Alt+Tab の見た目は実機の確認待ち。CI が確かめられるのはリソースが exe にあることまで

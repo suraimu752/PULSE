@@ -1,6 +1,6 @@
 # ライセンス
 
-確認日: 2026-11-24。対象は `Cargo.lock` を解決した依存です。Phase 5 で実行時のクレートは増やしていない。`cargo-deny` はインストールしていない。直接依存は下表のまま、GPL-3.0-only と両立する選択だけを使う。
+確認日: 2026-11-24（依存）。2026-12-08 にアプリアイコンを足した。依存は変えていない。対象は `Cargo.lock` を解決した依存です。Phase 5 で実行時のクレートは増やしていない。`cargo-deny` はインストールしていない。直接依存は下表のまま、GPL-3.0-only と両立する選択だけを使う。
 
 ## このリポジトリ
 
@@ -46,6 +46,8 @@ anything-frontend-art-direction は MIT で、PULSE の GPL-3.0-only と両立�
 ## アイコン
 
 左ナビとハンバーガーの図形は、画像ファイルやアイコンフォントを使わず、`ui/app.slint` の `SideGlyph` に矩形で描いている。このリポジトリのソースの一部なので、ライセンスは GPL-3.0-only です。
+
+アプリのアイコンは `assets/icon/pulse.svg` です。PULSE contributors の原図で、同じ GPL-3.0-only です。`assets/icon/render_icon.py` が Python の標準ライブラリだけで PNG と `pulse.ico` を作ります。サードパーティのアイコン、フォント、ラスタライザは使っていません。
 
 Microsoft の Fluent System Icons、Segoe MDL2 Assets、Segoe Fluent Icons からのコピーやトレースは含みません。サードパーティのアイコンセットも依存に入れていません。
 

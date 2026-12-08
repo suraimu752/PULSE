@@ -59,32 +59,12 @@ jobs:
       - name: Show PULSE.exe
         shell: pwsh
         run: Get-Item target/release/PULSE.exe | Format-List FullName, Length
-      - name: Assert embedded administrator manifest
+      - name: Assert embedded administrator manifest and icon
         shell: pwsh
-        run: |
-          $path = "target/release/PULSE.exe"
-          if (-not (Test-Path $path)) { throw "missing $path" }
-          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $path))
-          $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
-          $utf16 = [System.Text.Encoding]::Unicode.GetString($bytes)
-          foreach ($text in @("requestedExecutionLevel", "requireAdministrator")) {
-            if (($ascii.IndexOf($text) -lt 0) -and ($utf16.IndexOf($text) -lt 0)) {
-              throw "PULSE.exe is missing manifest text: $text"
-            }
-          }
-          if ($ascii.Contains('level="asInvoker"') -or $utf16.Contains('level="asInvoker"')) {
-            throw "PULSE.exe still requests asInvoker"
-          }
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
-          if (($ascii.IndexOf($version) -lt 0) -and ($utf16.IndexOf($version) -lt 0)) {
-            throw "PULSE.exe is missing FileVersion $version"
-          }
-          if (($ascii.IndexOf("ProductName") -lt 0) -and ($utf16.IndexOf("ProductName") -lt 0)) {
-            throw "PULSE.exe is missing VERSIONINFO ProductName"
-          }
-          Write-Host "embedded requireAdministrator manifest: ok ($($bytes.Length) bytes, $version)"
+        run: pwsh assets/windows/assert-pe-resources.ps1 -Path target/release/PULSE.exe
       - name: Zip PULSE.exe with its SHA-256
         shell: pwsh
+        # The icon is RT_GROUP_ICON inside PULSE.exe. Copying the exe is enough.
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/PULSE.exe dist/PULSE.exe
