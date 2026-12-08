@@ -59,26 +59,30 @@ jobs:
       - name: Show PULSE.exe
         shell: pwsh
         run: Get-Item target/release/PULSE.exe | Format-List FullName, Length
-      - name: Assert embedded administrator manifest
+      - name: Assert embedded administrator manifest and icon
         shell: pwsh
+        run: pwsh assets/windows/assert-pe-resources.ps1 -Path target/release/PULSE.exe
+      - name: Zip PULSE.exe with its SHA-256
+        shell: pwsh
+        # The icon is RT_GROUP_ICON inside PULSE.exe. Copying the exe is enough.
         run: |
-          $path = "target/release/PULSE.exe"
-          if (-not (Test-Path $path)) { throw "missing $path" }
-          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $path))
-          $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
-          $utf16 = [System.Text.Encoding]::Unicode.GetString($bytes)
-          foreach ($text in @("requestedExecutionLevel", "requireAdministrator")) {
-            if (($ascii.IndexOf($text) -lt 0) -and ($utf16.IndexOf($text) -lt 0)) {
-              throw "PULSE.exe is missing manifest text: $text"
-            }
-          }
-          if ($ascii.Contains('level="asInvoker"') -or $utf16.Contains('level="asInvoker"')) {
-            throw "PULSE.exe still requests asInvoker"
-          }
-          Write-Host "embedded requireAdministrator manifest: ok ($($bytes.Length) bytes)"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/PULSE.exe dist/PULSE.exe
+          $hash = (Get-FileHash dist/PULSE.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii -Value "$hash  PULSE.exe"
+          Compress-Archive -Path dist/PULSE.exe, dist/SHA256SUMS.txt -DestinationPath PULSE-windows-x64.zip -Force
+          Write-Host "SHA256 $hash"
       - name: Upload PULSE.exe
         uses: actions/upload-artifact@v4
         with:
           name: PULSE-windows-x64
           path: target/release/PULSE.exe
+          if-no-files-found: error
+      - name: Upload unsigned zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-windows-x64-zip
+          path: |
+            PULSE-windows-x64.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error

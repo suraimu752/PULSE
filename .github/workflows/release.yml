@@ -1,0 +1,48 @@
+name: Release candidate
+
+# Builds an unsigned Windows x64 zip and a SHA-256 checksum.
+# It does not create or publish a GitHub Release. Publishing stays manual.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  windows:
+    name: unsigned zip (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo build (release)
+        run: cargo build --release --locked
+      - name: Assert manifest, version, and icon resources
+        shell: pwsh
+        run: pwsh assets/windows/assert-pe-resources.ps1 -Path target/release/PULSE.exe -RejectVersion 1.0.0
+      - name: Zip and checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/PULSE.exe dist/PULSE.exe
+          $hash = (Get-FileHash dist/PULSE.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii -Value "$hash  PULSE.exe"
+          Compress-Archive -Path dist/PULSE.exe, dist/SHA256SUMS.txt -DestinationPath PULSE-windows-x64.zip -Force
+          Write-Host "SHA256 $hash"
+      - name: Attest the zip
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: PULSE-windows-x64.zip
+      - name: Upload the unsigned candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-windows-x64-zip
+          path: |
+            PULSE-windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

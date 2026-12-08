@@ -1,7 +1,8 @@
 #!/bin/sh
-# Linker for x86_64-pc-windows-gnu. Adds the admin manifest only when the
-# output file is exactly PULSE.exe. The unit-test harness is PULSE-<hash>.exe
-# and must stay asInvoker so `cargo test` does not request elevation.
+# Linker for x86_64-pc-windows-gnu. Adds the admin manifest and the
+# application icon only when the output file is exactly PULSE.exe. The
+# unit-test harness is PULSE-<hash>.exe and must stay asInvoker so
+# `cargo test` does not request elevation.
 set -eu
 
 out=""
@@ -47,6 +48,11 @@ obj=$(dirname "$out")/pulse-manifest.o
 rc=$(dirname "$out")/pulse-manifest.rc
 # windres wants the path inside the resource script. Forward slashes are safe.
 manifest=$(printf '%s' "$here/pulse.exe.manifest" | sed 's#\\#/#g')
-printf '1 24 "%s"\n' "$manifest" > "$rc"
+icon=$(printf '%s' "$here/../icon/pulse.ico" | sed 's#\\#/#g')
+if [ ! -f "$icon" ]; then
+    echo "PULSE link-wrap: $icon is missing, so PULSE.exe would have no icon" >&2
+    exit 1
+fi
+printf '1 24 "%s"\n1 ICON "%s"\n' "$manifest" "$icon" > "$rc"
 "$windres" -O coff -i "$rc" -o "$obj"
 exec "$real" "$@" "$obj"

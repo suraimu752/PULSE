@@ -1,0 +1,16 @@
+PULSE
+Copyright (C) 2026 PULSE contributors
+
+This program is free software under the GNU General Public License
+version 3 only. See the LICENSE file.
+
+The application icon in assets/icon/ (pulse.svg, and the PNG and ICO
+files produced from it) is PULSE's own artwork under the same
+GPL-3.0-only license. The owner asked an image generator for a design
+and chose it. PULSE contributors then hand-vectorised that design.
+It is not a third-party mark, and it is not taken from Fluent System
+Icons, Segoe MDL2 Assets, Segoe Fluent Icons, or any other icon set.
+It embeds no font. The generated JPEG is not part of this repository.
+
+assets/icon/render_icon.py regenerates those files with the Python
+standard library. No third-party rasterizer is required.

@@ -3,6 +3,7 @@
 //! Phase 1 splits the program into a sampler thread and a Slint UI thread.
 //! Collectors publish aggregated snapshots; the UI never calls Windows APIs.
 
+mod accessnote;
 mod aggregate;
 mod collector;
 mod config;
@@ -16,6 +17,8 @@ mod metric;
 #[cfg(feature = "mock")]
 mod mock;
 mod model;
+mod names;
+mod netadapter;
 #[cfg(any(test, feature = "ui"))]
 mod pick;
 mod platform;
@@ -23,6 +26,7 @@ mod present;
 #[cfg(any(test, feature = "ui"))]
 mod rank;
 mod sampler;
+mod selfmeter;
 mod series;
 mod sort;
 pub mod theme;
@@ -114,5 +118,93 @@ mod windows_manifest {
             package.contains("test = false"),
             "src/main.rs has no tests; CI runs --lib --tests so it does not launch the bin harness"
         );
+    }
+
+    #[test]
+    fn application_icon_is_original_and_multi_resolution() {
+        let svg = include_str!("../assets/icon/pulse.svg");
+        assert!(
+            svg.contains("GPL-3.0-only"),
+            "the icon source must name the project license"
+        );
+        assert!(svg.contains("PULSE contributors"));
+        assert!(
+            svg.contains("#8fd9c4")
+                && svg.contains("#23282a")
+                && svg.contains("#1b1f21")
+                && svg.contains("#4f7a6a")
+        );
+        assert!(
+            svg.contains("hand-vectorised"),
+            "the icon records that the chosen design was redrawn as vectors"
+        );
+        let sizes = ico_sizes(include_bytes!("../assets/icon/pulse.ico"));
+        assert_eq!(sizes, vec![16, 20, 24, 32, 40, 48, 64, 256]);
+        let window_icon = include_bytes!("../assets/icon/pulse-256.png");
+        assert!(window_icon.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(png_size(window_icon), (256, 256));
+        let ui = include_str!("../ui/app.slint");
+        assert!(
+            ui.contains("../assets/icon/pulse-256.png"),
+            "the Slint window must use the 256px icon"
+        );
+        let build = include_str!("../build.rs");
+        assert!(
+            build.contains("1 ICON"),
+            "the resource script must include the icon"
+        );
+        assert!(build.contains("pulse.ico"));
+        let wrap = include_str!("../assets/windows/link-wrap.sh");
+        assert!(wrap.contains("1 ICON"));
+        assert!(wrap.contains("pulse.ico"));
+        let checker = include_str!("../assets/windows/assert-pe-resources.ps1");
+        assert!(
+            checker.contains("RT_GROUP_ICON"),
+            "CI must look for the icon group, not the word ICON in VERSIONINFO"
+        );
+        for required in ["3", "14", "16", "24"] {
+            assert!(
+                checker.contains(required),
+                "the PE check must require resource type {required}"
+            );
+        }
+        assert!(include_str!("../.github/workflows/ci.yml").contains("assert-pe-resources.ps1"));
+        assert!(
+            include_str!("../.github/workflows/release.yml").contains("assert-pe-resources.ps1")
+        );
+        let notice = include_str!("../NOTICE");
+        assert!(notice.contains("GPL-3.0-only"));
+        assert!(notice.contains("assets/icon/"));
+    }
+
+    fn ico_sizes(bytes: &[u8]) -> Vec<u16> {
+        assert!(bytes.len() >= 6, "ico header");
+        assert_eq!(&bytes[0..4], &[0, 0, 1, 0], "ICONDIR type 1");
+        let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+        let mut sizes = Vec::with_capacity(count);
+        for index in 0..count {
+            let at = 6 + index * 16;
+            let width = bytes[at];
+            let height = bytes[at + 1];
+            assert_eq!(width, height, "icon images are square");
+            let side = if width == 0 { 256 } else { u16::from(width) };
+            let len = u32::from_le_bytes(bytes[at + 8..at + 12].try_into().unwrap()) as usize;
+            let offset = u32::from_le_bytes(bytes[at + 12..at + 16].try_into().unwrap()) as usize;
+            let image = &bytes[offset..offset + len];
+            assert!(
+                image.starts_with(b"\x89PNG\r\n\x1a\n"),
+                "icon image {side} is a PNG"
+            );
+            assert_eq!(png_size(image), (u32::from(side), u32::from(side)));
+            sizes.push(side);
+        }
+        sizes
+    }
+
+    fn png_size(png: &[u8]) -> (u32, u32) {
+        assert_eq!(&png[12..16], b"IHDR");
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        (width, height)
     }
 }
